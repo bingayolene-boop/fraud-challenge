@@ -19,29 +19,55 @@ SAMPLE_CSV = Path(__file__).parent / "data" / "sample_transactions.csv"
 
 
 def render_interface(transactions: list[dict], results: list[dict]) -> None:
-    """
-    ══════════════════════════════════════════════════════════════════
-    À COMPLÉTER — votre interface intuitive pour le jury / le public.
-    ══════════════════════════════════════════════════════════════════
+    by_id = {t["transaction_id"]: t for t in transactions}
+    alerts = [r for r in results if r.get("is_suspicious")]
+    safe = len(results) - len(alerts)
 
-    Idées (libres) :
-      - titres et textes en langage simple (« transaction suspecte », « client à risque ») ;
-      - cartes / indicateurs visuels (nombre d'alertes, niveau de risque) ;
-      - tableau ou liste filtrable (uniquement les suspectes, par client, par pays…) ;
-      - codes couleur, icônes, graphiques ;
-      - zone « comment l'IA / vos règles décident » pour expliquer une alerte.
+    col1, col2, col3 = st.columns(3)
+    col1.metric("Transactions analysées", len(results))
+    col2.metric("Alertes fraude", len(alerts))
+    col3.metric("Transactions normales", safe)
 
-    Le jury évalue : clarté, utilité, intuitivité — pas le code en lui-même.
-    """
-    st.warning(
-        "Interface à compléter : remplacez ce message par votre propre écran "
-        "dans la fonction `render_interface()`."
+    st.divider()
+
+    view = st.radio(
+        "Afficher",
+        ["Toutes", "Suspectes uniquement", "Normales uniquement"],
+        horizontal=True,
     )
 
-    # Fallback minimal — à remplacer par votre design
-    st.subheader("Aperçu brut (temporaire)")
-    st.caption(f"{len(transactions)} transactions · {sum(1 for r in results if r.get('is_suspicious'))} alerte(s)")
-    st.dataframe(results, use_container_width=True)
+    rows = []
+    for r in results:
+        if view == "Suspectes uniquement" and not r["is_suspicious"]:
+            continue
+        if view == "Normales uniquement" and r["is_suspicious"]:
+            continue
+        tx = by_id.get(r["transaction_id"], {})
+        rows.append({
+            "Statut": "🚨 Suspecte" if r["is_suspicious"] else "✅ Normale",
+            "ID": r["transaction_id"],
+            "Client": tx.get("user_id", "—"),
+            "Montant": tx.get("amount"),
+            "Devise": tx.get("currency", "—"),
+            "Pays": tx.get("country") or "—",
+            "Commerçant": tx.get("merchant", "—"),
+            "Score": r["fraud_score"],
+            "Raison": r["reason"],
+        })
+
+    st.dataframe(rows, use_container_width=True, hide_index=True)
+
+    if alerts:
+        st.subheader("Détail des alertes")
+        for r in alerts:
+            tx = by_id.get(r["transaction_id"], {})
+            with st.expander(f"🚨 {r['transaction_id']} — {tx.get('user_id', '?')}"):
+                st.markdown(f"**Pourquoi ?** {r['reason']}")
+                st.markdown(f"**Score de risque :** {r['fraud_score']:.0%}")
+                st.markdown(
+                    f"**Transaction :** {tx.get('amount')} {tx.get('currency')} "
+                    f"chez {tx.get('merchant')} ({tx.get('country') or 'pays inconnu'})"
+                )
 
 
 def main() -> None:
